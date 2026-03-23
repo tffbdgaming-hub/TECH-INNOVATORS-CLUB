@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile data including registration details and status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "roll": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "motherName": { "type": "string" },
+        "session": { "type": "string" },
+        "department": { "type": "string" },
+        "idNumber": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "roll", "session", "department", "idNumber", "status", "role"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Club notices published by admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "authorUid": { "type": "string" }
+      },
+      "required": ["title", "content", "createdAt", "authorUid"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "User comments on notices.",
+      "type": "object",
+      "properties": {
+        "noticeId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userRoll": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noticeId", "userId", "userRoll", "content", "createdAt"]
+    },
+    "KeyLog": {
+      "title": "Key Log",
+      "description": "History of key (paski) generation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userRoll": { "type": "string" },
+        "idNumber": { "type": "string" },
+        "paski": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userRoll", "idNumber", "paski", "createdAt"]
+    },
+    "UpdateReq": {
+      "title": "Update Request",
+      "description": "User request to update profile information.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userRoll": { "type": "string" },
+        "requestedChanges": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userRoll", "requestedChanges", "status", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "User-created groups for collaboration.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "memberIds": { "type": "array", "items": { "type": "string" } },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "memberIds", "createdBy", "createdAt"]
+    },
+    "Message": {
+      "title": "Group Message",
+      "description": "Messages sent within a group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderRoll": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "senderId", "senderRoll", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "User profiles" },
+    "/notices/{noticeId}": { "schema": "Notice", "description": "Club notices" },
+    "/notices/{noticeId}/comments/{commentId}": { "schema": "Comment", "description": "Comments on notices" },
+    "/keyLogs/{logId}": { "schema": "KeyLog", "description": "Key generation logs" },
+    "/updateRequests/{reqId}": { "schema": "UpdateReq", "description": "Profile update requests" },
+    "/groups/{groupId}": { "schema": "Group", "description": "User groups" },
+    "/groups/{groupId}/messages/{messageId}": { "schema": "Message", "description": "Group messages" }
+  }
+}

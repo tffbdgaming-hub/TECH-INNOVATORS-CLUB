@@ -1,0 +1,186 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (auth.uid)
+    // Fields:
+    //   - uid: string (required)
+    //   - name: string (required, < 100 chars)
+    //   - roll: string (required, unique, < 20 chars)
+    //   - fatherName: string (optional, < 100 chars)
+    //   - motherName: string (optional, < 100 chars)
+    //   - session: string (required, < 20 chars)
+    //   - department: string (required, < 100 chars)
+    //   - idNumber: string (required, < 50 chars)
+    //   - photoUrl: string (optional)
+    //   - status: string (required, enum: ['pending', 'approved', 'rejected'])
+    //   - role: string (required, enum: ['user', 'admin'])
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: notices
+    // Fields:
+    //   - title: string (required, < 200 chars)
+    //   - content: string (required, < 5000 chars)
+    //   - imageUrl: string (optional)
+    //   - createdAt: timestamp (required)
+    //   - authorUid: string (required)
+    //
+    // Collection: keyLogs
+    // Fields:
+    //   - userId: string (required)
+    //   - userRoll: string (required)
+    //   - idNumber: string (required)
+    //   - paski: string (required, < 50 chars)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: updateRequests
+    // Fields:
+    //   - userId: string (required)
+    //   - userRoll: string (required)
+    //   - requestedChanges: map (required)
+    //   - status: string (required, enum: ['pending', 'approved', 'rejected'])
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: groups
+    // Fields:
+    //   - name: string (required, < 100 chars)
+    //   - memberIds: list (required, max 4)
+    //   - createdBy: string (required)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: messages
+    // Fields:
+    //   - groupId: string (required)
+    //   - senderId: string (required)
+    //   - senderRoll: string (required)
+    //   - content: string (optional, < 2000 chars)
+    //   - imageUrl: string (optional)
+    //   - videoUrl: string (optional)
+    //   - createdAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "tffbdgaming@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isApproved() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.roll is string && data.roll.size() > 0 && data.roll.size() < 20 &&
+             data.session is string && data.session.size() > 0 && data.session.size() < 20 &&
+             data.department is string && data.department.size() > 0 && data.department.size() < 100 &&
+             data.idNumber is string && data.idNumber.size() > 0 && data.idNumber.size() < 50 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.role in ['user', 'admin'];
+    }
+
+    function isValidNotice(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.content is string && data.content.size() > 0 && data.content.size() < 5000 &&
+             data.authorUid == request.auth.uid;
+    }
+
+    function isValidKeyLog(data) {
+      return data.userId == request.auth.uid &&
+             data.paski is string && data.paski.size() > 0 && data.paski.size() < 50;
+    }
+
+    function isValidGroup(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.memberIds is list && data.memberIds.size() > 0 && data.memberIds.size() <= 4 &&
+             data.createdBy == request.auth.uid;
+    }
+
+    function isValidMessage(data) {
+      return data.groupId is string &&
+             data.senderId == request.auth.uid &&
+             (!('content' in data) || (data.content is string && data.content.size() < 2000));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin() || isApproved());
+      allow create: if isAuthenticated() && 
+                      isOwner(userId) && 
+                      isValidUser(request.resource.data) && 
+                      request.resource.data.status == 'pending' && 
+                      request.resource.data.role == 'user';
+      allow update: if isAuthenticated() && (
+                      (isOwner(userId) && 
+                       isValidUser(request.resource.data) && 
+                       request.resource.data.role == resource.data.role && 
+                       request.resource.data.status == resource.data.status) || 
+                      isAdmin()
+                    );
+      allow delete: if isAdmin();
+    }
+
+    match /notices/{noticeId} {
+      allow read: if isAuthenticated() && isApproved();
+      allow create, update, delete: if isAdmin();
+
+      match /comments/{commentId} {
+        allow read: if isAuthenticated() && isApproved();
+        allow create: if isAuthenticated() && isApproved() && request.resource.data.userId == request.auth.uid;
+        allow delete: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      }
+    }
+
+    match /keyLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAuthenticated() && isApproved() && isValidKeyLog(request.resource.data);
+    }
+
+    match /updateRequests/{reqId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isApproved() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /groups/{groupId} {
+      allow read: if isAuthenticated() && isApproved() && (request.auth.uid in resource.data.memberIds);
+      allow create: if isAuthenticated() && isApproved() && isValidGroup(request.resource.data);
+      allow update: if isAuthenticated() && isApproved() && (request.auth.uid in resource.data.memberIds) && isValidGroup(request.resource.data);
+      allow delete: if isAuthenticated() && isApproved() && resource.data.createdBy == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow read: if isAuthenticated() && isApproved() && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds);
+        allow create: if isAuthenticated() && isApproved() && (request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds) && isValidMessage(request.resource.data);
+      }
+    }
+  }
+}

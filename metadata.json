@@ -1,0 +1,8 @@
+{
+  "name": "Club Management System",
+  "description": "A professional club management platform with user registration, admin approval, key management, and group collaboration.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
